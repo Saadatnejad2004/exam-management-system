@@ -58,6 +58,24 @@ class ExamSecurityAndTimingTests(TestCase):
         attempt.refresh_from_db()
         self.assertEqual(attempt.started_at, original_start)
 
+    def test_active_attempt_keeps_original_exam_duration(self):
+        self.client.login(username="student", password="StrongPass123!")
+        url = reverse("take_exam", args=[self.exam.pk])
+
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, 200)
+        attempt = ExamAttempt.objects.get(user=self.student, exam=self.exam)
+        original_deadline = attempt.deadline
+        self.assertEqual(attempt.duration_minutes, 30)
+
+        # Editing the exam later must not extend or shorten an active attempt.
+        self.exam.duration_minutes = 90
+        self.exam.save(update_fields=["duration_minutes"])
+
+        attempt.refresh_from_db()
+        self.assertEqual(attempt.duration_minutes, 30)
+        self.assertEqual(attempt.deadline, original_deadline)
+
     def test_submission_is_graded_and_locked_after_completion(self):
         self.client.login(username="student", password="StrongPass123!")
         url = reverse("take_exam", args=[self.exam.pk])
@@ -96,7 +114,11 @@ class ExamSecurityAndTimingTests(TestCase):
         self.assertFalse(StudentAnswer.objects.filter(attempt=attempt).exists())
 
     def test_answer_uniqueness_constraint(self):
-        attempt = ExamAttempt.objects.create(user=self.student, exam=self.exam)
+        attempt = ExamAttempt.objects.create(
+            user=self.student,
+            exam=self.exam,
+            duration_minutes=self.exam.duration_minutes,
+        )
         StudentAnswer.objects.create(attempt=attempt, question=self.question, choice=self.correct)
         with self.assertRaises(IntegrityError):
             with transaction.atomic():

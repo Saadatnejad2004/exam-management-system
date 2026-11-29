@@ -152,7 +152,11 @@ class TakeExamView(LoginRequiredMixin, TemplateView):
 
     def _get_or_start_attempt(self):
         try:
-            attempt, _ = ExamAttempt.objects.get_or_create(user=self.request.user, exam=self.exam)
+            attempt, _ = ExamAttempt.objects.get_or_create(
+                user=self.request.user,
+                exam=self.exam,
+                defaults={"duration_minutes": self.exam.duration_minutes},
+            )
         except IntegrityError:
             attempt = ExamAttempt.objects.get(user=self.request.user, exam=self.exam)
         return attempt

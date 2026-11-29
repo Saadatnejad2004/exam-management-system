@@ -44,6 +44,7 @@ class ExamAttempt(models.Model):
     exam = models.ForeignKey(Exam, on_delete=models.CASCADE, related_name="attempts")
     score = models.PositiveIntegerField(default=0)
     total_points = models.PositiveIntegerField(default=0)
+    duration_minutes = models.PositiveIntegerField(validators=[MinValueValidator(1)])
     started_at = models.DateTimeField(default=timezone.now)
     completed_at = models.DateTimeField(null=True, blank=True)
 
@@ -60,7 +61,7 @@ class ExamAttempt(models.Model):
     @property
     def deadline(self):
         from datetime import timedelta
-        return self.started_at + timedelta(minutes=self.exam.duration_minutes)
+        return self.started_at + timedelta(minutes=self.duration_minutes)
 
     def __str__(self):
         return f"{self.user.username} - {self.exam.title} - {self.score}/{self.total_points}"
