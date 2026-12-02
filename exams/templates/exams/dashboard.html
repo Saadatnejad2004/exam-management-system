@@ -19,6 +19,11 @@
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col hover:shadow-md transition">
             <div class="flex justify-between items-start mb-4">
                 <h3 class="text-lg font-bold text-gray-900">{{ exam.title }}</h3>
+                {% if user.is_staff and exam.is_published %}
+                    <span class="bg-green-50 text-green-700 text-xs font-semibold px-2.5 py-1 rounded-full">Published</span>
+                {% elif user.is_staff %}
+                    <span class="bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-full">Draft</span>
+                {% endif %}
                 <span class="bg-indigo-50 text-indigo-700 text-xs font-semibold px-2.5 py-1 rounded-full">{{ exam.duration_minutes }} mins</span>
             </div>
             

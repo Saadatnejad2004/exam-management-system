@@ -15,7 +15,7 @@ class ExamSecurityAndTimingTests(TestCase):
         self.teacher = User.objects.create_user(username="teacher", password="StrongPass123!", is_staff=True)
         self.other_teacher = User.objects.create_user(username="other", password="StrongPass123!", is_staff=True)
         self.student = User.objects.create_user(username="student", password="StrongPass123!")
-        self.exam = Exam.objects.create(title="Physics", duration_minutes=30, created_by=self.teacher)
+        self.exam = Exam.objects.create(title="Physics", duration_minutes=30, created_by=self.teacher, is_published=True)
         self.question = Question.objects.create(exam=self.exam, text="2 + 2?", points=2)
         self.correct = Choice.objects.create(question=self.question, text="4", is_correct=True)
         self.wrong = Choice.objects.create(question=self.question, text="5", is_correct=False)
@@ -105,11 +105,22 @@ class ExamSecurityAndTimingTests(TestCase):
 
     def test_invalid_choice_from_another_question_is_ignored(self):
         another_question = Question.objects.create(exam=self.exam, text="Other?", points=1)
-        another_choice = Choice.objects.create(question=another_question, text="Other answer", is_correct=True)
+        another_choice = Choice.objects.create(
+            question=another_question,
+            text="Other answer",
+            is_correct=True,
+        )
+        Choice.objects.create(
+            question=another_question,
+            text="Another answer",
+            is_correct=False,
+        )
+
         self.client.login(username="student", password="StrongPass123!")
         url = reverse("take_exam", args=[self.exam.pk])
         self.client.get(url)
         attempt = ExamAttempt.objects.get(user=self.student, exam=self.exam)
+
         self.client.post(url, {f"question_{self.question.pk}": str(another_choice.pk)})
         self.assertFalse(StudentAnswer.objects.filter(attempt=attempt).exists())
 
@@ -123,3 +134,52 @@ class ExamSecurityAndTimingTests(TestCase):
         with self.assertRaises(IntegrityError):
             with transaction.atomic():
                 StudentAnswer.objects.create(attempt=attempt, question=self.question, choice=self.correct)
+
+    def test_student_cannot_take_unpublished_exam(self):
+        draft = Exam.objects.create(title="Draft", created_by=self.teacher)
+        self.client.login(username="student", password="StrongPass123!")
+        response = self.client.get(reverse("take_exam", args=[draft.pk]))
+        self.assertEqual(response.status_code, 404)
+        self.assertFalse(ExamAttempt.objects.filter(user=self.student, exam=draft).exists())
+
+    def test_student_dashboard_only_shows_published_exams(self):
+        draft = Exam.objects.create(title="Draft", created_by=self.teacher)
+        self.client.login(username="student", password="StrongPass123!")
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, self.exam.title)
+        self.assertNotContains(response, draft.title)
+
+    def test_teacher_can_publish_ready_exam(self):
+        draft = Exam.objects.create(title="Ready draft", created_by=self.teacher)
+        question = Question.objects.create(exam=draft, text="Ready?", points=1)
+        Choice.objects.create(question=question, text="Yes", is_correct=True)
+        Choice.objects.create(question=question, text="No", is_correct=False)
+        self.client.login(username="teacher", password="StrongPass123!")
+        response = self.client.post(reverse("exam_publish", args=[draft.pk]))
+        self.assertRedirects(response, reverse("exam_detail", args=[draft.pk]))
+        draft.refresh_from_db()
+        self.assertTrue(draft.is_published)
+
+    def test_teacher_cannot_publish_exam_with_incomplete_questions(self):
+        draft = Exam.objects.create(title="Incomplete draft", created_by=self.teacher)
+        question = Question.objects.create(exam=draft, text="Incomplete?", points=1)
+        Choice.objects.create(question=question, text="Only choice", is_correct=True)
+        self.client.login(username="teacher", password="StrongPass123!")
+        self.client.post(reverse("exam_publish", args=[draft.pk]))
+        draft.refresh_from_db()
+        self.assertFalse(draft.is_published)
+
+    def test_exam_content_cannot_be_extended_after_attempt_starts(self):
+        self.client.login(username="student", password="StrongPass123!")
+        self.client.get(reverse("take_exam", args=[self.exam.pk]))
+        self.client.logout()
+        self.client.login(username="teacher", password="StrongPass123!")
+        question_response = self.client.post(reverse("question_create", args=[self.exam.pk]), {
+            "text": "Late question", "points": 1,
+        })
+        choice_response = self.client.post(reverse("choice_create", args=[self.question.pk]), {
+            "text": "Late choice", "is_correct": "on",
+        })
+        self.assertEqual(question_response.status_code, 403)
+        self.assertEqual(choice_response.status_code, 403)
+

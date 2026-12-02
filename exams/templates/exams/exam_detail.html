@@ -4,6 +4,15 @@
     <div>
         <h2 class="text-2xl font-bold text-gray-900">{{ exam.title }}</h2>
         <p class="text-gray-500 text-sm mt-1">Duration: {{ exam.duration_minutes }} minutes | Total Questions: {{ questions.count }}</p>
+        <p class="text-sm mt-2">Status: {% if exam.is_published %}<span class="font-semibold text-green-700">Published</span>{% else %}<span class="font-semibold text-amber-700">Draft</span>{% endif %}</p>
+        {% if has_attempts %}<p class="text-sm text-amber-700 mt-2">Content is locked because a student has started this exam.</p>{% endif %}
+        {% if not exam.is_published %}
+            <form method="POST" action="{% url 'exam_publish' exam.pk %}" class="mt-3">
+                {% csrf_token %}
+                <button type="submit" class="bg-green-600 text-white px-4 py-2 rounded-lg font-medium hover:bg-green-700">Publish exam</button>
+            </form>
+            {% if publication_errors %}<ul class="mt-3 text-sm text-amber-700 list-disc list-inside">{% for error in publication_errors %}<li>{{ error }}</li>{% endfor %}</ul>{% endif %}
+        {% endif %}
     </div>
     <div class="flex gap-3">
         <a href="{% url 'exam_report' exam.pk %}" class="bg-indigo-50 text-indigo-700 px-4 py-2 rounded-lg font-medium hover:bg-indigo-100 transition flex items-center gap-2">
@@ -38,9 +47,11 @@
                     {% endfor %}
                 </div>
                 
-                <a href="{% url 'choice_create' q.pk %}" class="inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-800">
-                    <i data-lucide="plus" class="w-4 h-4"></i> Add Choice
-                </a>
+                {% if not has_attempts %}
+                    <a href="{% url 'choice_create' q.pk %}" class="inline-flex items-center gap-1 text-sm font-medium text-indigo-600 hover:text-indigo-800">
+                        <i data-lucide="plus" class="w-4 h-4"></i> Add Choice
+                    </a>
+                {% endif %}
             </div>
         {% empty %}
             <div class="bg-gray-50 rounded-xl border border-dashed border-gray-300 p-10 text-center">
@@ -50,6 +61,7 @@
     </div>
 
     <!-- Right Side: Add Question Form -->
+    {% if not has_attempts %}
     <div class="lg:col-span-1">
         <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 sticky top-24">
             <h3 class="text-lg font-bold text-gray-900 mb-4">Add Question</h3>
@@ -67,5 +79,6 @@
             </form>
         </div>
     </div>
+    {% endif %}
 </div>
 {% endblock %}

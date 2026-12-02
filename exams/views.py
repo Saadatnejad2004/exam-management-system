@@ -3,10 +3,11 @@ from django.contrib.auth import login
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.auth.views import LoginView, LogoutView
 from django.db import IntegrityError, transaction
-from django.http import HttpResponseForbidden
+from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
+from django.views import View
 from django.views.generic import CreateView, TemplateView
 
 from .forms import ChoiceForm, CustomLoginForm, ExamForm, QuestionForm, UserRegisterForm
@@ -45,7 +46,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         if self.request.user.is_staff:
             context["exams"] = Exam.objects.filter(created_by=self.request.user).order_by("-created_at")
         else:
-            context["exams"] = Exam.objects.all().order_by("-created_at")
+            context["exams"] = Exam.objects.filter(is_published=True).order_by("-created_at")
         return context
 
 
@@ -77,6 +78,8 @@ class QuestionCreateView(TeacherRequiredMixin, CreateView):
         if not request.user.is_authenticated:
             return self.handle_no_permission()
         self.exam = get_object_or_404(Exam, pk=kwargs["pk"], created_by=request.user)
+        if self.exam.attempts.exists():
+            return HttpResponseForbidden("Exam content cannot be changed after a student starts an attempt.")
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
@@ -108,6 +111,8 @@ class ExamDetailView(LoginRequiredMixin, TemplateView):
         context["exam"] = self.exam
         context["questions"] = self.exam.questions.prefetch_related("choices").all()
         context["form"] = QuestionForm()
+        context["publication_errors"] = self.exam.publication_errors
+        context["has_attempts"] = self.exam.attempts.exists()
         return context
 
 
@@ -124,6 +129,8 @@ class ChoiceCreateView(TeacherRequiredMixin, CreateView):
             pk=kwargs["question_pk"],
             exam__created_by=request.user,
         )
+        if self.question.exam.attempts.exists():
+            return HttpResponseForbidden("Exam content cannot be changed after a student starts an attempt.")
         return super().dispatch(request, *args, **kwargs)
 
     def form_valid(self, form):
@@ -139,6 +146,26 @@ class ChoiceCreateView(TeacherRequiredMixin, CreateView):
         return context
 
 
+class ExamPublishView(TeacherRequiredMixin, View):
+    """Publish an owned exam only after all questions are ready."""
+
+    def post(self, request, *args, **kwargs):
+        exam = get_object_or_404(Exam, pk=kwargs["pk"], created_by=request.user)
+        if exam.is_published:
+            messages.info(request, "This exam is already published.")
+            return redirect("exam_detail", pk=exam.pk)
+
+        errors = exam.publication_errors
+        if errors:
+            for error in errors:
+                messages.error(request, error)
+        else:
+            exam.is_published = True
+            exam.save(update_fields=["is_published"])
+            messages.success(request, "Exam published successfully. Students can now take it.")
+        return redirect("exam_detail", pk=exam.pk)
+
+
 class TakeExamView(LoginRequiredMixin, TemplateView):
     template_name = "exams/take_exam.html"
 
@@ -148,6 +175,8 @@ class TakeExamView(LoginRequiredMixin, TemplateView):
         if request.user.is_staff:
             return HttpResponseForbidden("Teacher accounts cannot take student exams.")
         self.exam = get_object_or_404(Exam, pk=kwargs["pk"])
+        if not self.exam.is_published or self.exam.publication_errors:
+            raise Http404("This exam is not available.")
         return super().dispatch(request, *args, **kwargs)
 
     def _get_or_start_attempt(self):

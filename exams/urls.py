@@ -11,6 +11,7 @@ urlpatterns = [
     path('', views.DashboardView.as_view(), name='dashboard'),
     path('exam/create/', views.ExamCreateView.as_view(), name='exam_create'),
     path('exam/<int:pk>/', views.ExamDetailView.as_view(), name='exam_detail'),
+    path('exam/<int:pk>/publish/', views.ExamPublishView.as_view(), name='exam_publish'),
     path('exam/<int:pk>/add-question/', views.QuestionCreateView.as_view(), name='question_create'),
 
     # Teacher: Add Choices

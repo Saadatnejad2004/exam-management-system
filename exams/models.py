@@ -9,6 +9,7 @@ class Exam(models.Model):
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     duration_minutes = models.PositiveIntegerField(default=60, validators=[MinValueValidator(1)])
+    is_published = models.BooleanField(default=False)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="created_exams")
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -19,6 +20,24 @@ class Exam(models.Model):
 
     def __str__(self):
         return self.title
+
+    @property
+    def publication_errors(self):
+        """Return reasons this exam is not ready to be published."""
+        errors = []
+        questions = list(self.questions.prefetch_related("choices"))
+        if not questions:
+            errors.append("Add at least one question before publishing.")
+            return errors
+
+        for index, question in enumerate(questions, start=1):
+            choices = list(question.choices.all())
+            if len(choices) < 2:
+                errors.append(f"Question {index} must have at least two choices.")
+            correct_count = sum(choice.is_correct for choice in choices)
+            if correct_count != 1:
+                errors.append(f"Question {index} must have exactly one correct choice.")
+        return errors
 
 
 class Question(models.Model):
