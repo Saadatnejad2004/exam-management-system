@@ -183,3 +183,49 @@ class ExamSecurityAndTimingTests(TestCase):
         self.assertEqual(question_response.status_code, 403)
         self.assertEqual(choice_response.status_code, 403)
 
+    def test_in_progress_attempt_result_is_not_accessible(self):
+        self.client.login(username="student", password="StrongPass123!")
+        self.client.get(reverse("take_exam", args=[self.exam.pk]))
+        attempt = ExamAttempt.objects.get(user=self.student, exam=self.exam)
+        response = self.client.get(reverse("exam_result", args=[attempt.pk]))
+        self.assertEqual(response.status_code, 404)
+
+    def test_completed_result_shows_answer_review(self):
+        self.client.login(username="student", password="StrongPass123!")
+        take_url = reverse("take_exam", args=[self.exam.pk])
+        self.client.get(take_url)
+        attempt = ExamAttempt.objects.get(user=self.student, exam=self.exam)
+        self.client.post(take_url, {f"question_{self.question.pk}": str(self.correct.pk)})
+        response = self.client.get(reverse("exam_result", args=[attempt.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Answer Review")
+        self.assertContains(response, "Your answer:")
+        self.assertContains(response, "Correct answer:")
+        self.assertContains(response, "4")
+
+    def test_student_dashboard_shows_attempt_history(self):
+        self.client.login(username="student", password="StrongPass123!")
+        take_url = reverse("take_exam", args=[self.exam.pk])
+        self.client.get(take_url)
+        attempt = ExamAttempt.objects.get(user=self.student, exam=self.exam)
+        self.client.post(take_url, {f"question_{self.question.pk}": str(self.correct.pk)})
+        response = self.client.get(reverse("dashboard"))
+        self.assertContains(response, "My Attempt History")
+        self.assertContains(response, "View result")
+        self.assertContains(response, reverse("exam_result", args=[attempt.pk]))
+
+    def test_teacher_report_includes_pass_rate_and_question_accuracy(self):
+        attempt = ExamAttempt.objects.create(
+            user=self.student, exam=self.exam,
+            duration_minutes=self.exam.duration_minutes,
+            score=2, total_points=2, completed_at=timezone.now(),
+        )
+        StudentAnswer.objects.create(attempt=attempt, question=self.question, choice=self.correct)
+        self.client.login(username="teacher", password="StrongPass123!")
+        response = self.client.get(reverse("exam_report", args=[self.exam.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.context["total_attempts"], 1)
+        self.assertEqual(response.context["avg_score"], 100)
+        self.assertEqual(response.context["pass_rate"], 100)
+        self.assertEqual(response.context["question_stats"][0]["accuracy"], 100)
+

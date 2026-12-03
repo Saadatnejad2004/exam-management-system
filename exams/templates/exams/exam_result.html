@@ -1,28 +1,29 @@
 {% extends 'base.html' %}
 {% block content %}
-<div class="max-w-xl mx-auto mt-16">
-    <div class="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden text-center">
-        <div class="p-10">
-            <div class="inline-flex items-center justify-center w-20 h-20 rounded-full {% if percentage >= 50 %}bg-green-100{% else %}bg-red-100{% endif %} mb-6">
-                {% if percentage >= 50 %}
-                    <i data-lucide="award" class="w-10 h-10 text-green-600"></i>
-                {% else %}
-                    <i data-lucide="x-circle" class="w-10 h-10 text-red-600"></i>
-                {% endif %}
-            </div>
-            
+<div class="max-w-4xl mx-auto">
+    <div class="bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden mb-8">
+        <div class="p-8 sm:p-10 text-center">
             <h2 class="text-2xl font-bold text-gray-900 mb-2">Exam Completed!</h2>
-            <p class="text-gray-500 mb-8">{{ attempt.exam.title }}</p>
-            
-            <div class="text-6xl font-extrabold {% if percentage >= 50 %}text-green-500{% else %}text-red-500{% endif %} mb-2">
-                {{ percentage }}%
-            </div>
-            <p class="text-lg text-gray-600 mb-8">Score: <span class="font-bold">{{ attempt.score }}</span> / {{ attempt.total_points }}</p>
-            
-            <a href="{% url 'dashboard' %}" class="inline-block bg-gray-900 text-white px-8 py-3 rounded-xl font-medium hover:bg-gray-800 transition">
-                Return to Dashboard
-            </a>
+            <p class="text-gray-500 mb-6">{{ attempt.exam.title }}</p>
+            <div class="text-6xl font-extrabold {% if percentage >= 50 %}text-green-500{% else %}text-red-500{% endif %} mb-2">{{ percentage }}%</div>
+            <p class="text-lg text-gray-600">Score: <span class="font-bold">{{ attempt.score }}</span> / {{ attempt.total_points }}</p>
+            <p class="text-sm text-gray-500 mt-2">Completed {{ attempt.completed_at|date:"M d, Y H:i" }}</p>
+            <a href="{% url 'dashboard' %}" class="inline-block mt-8 bg-gray-900 text-white px-8 py-3 rounded-xl font-medium hover:bg-gray-800 transition">Return to Dashboard</a>
         </div>
+    </div>
+    <div class="mb-5"><h3 class="text-xl font-bold text-gray-900">Answer Review</h3><p class="text-sm text-gray-500 mt-1">Review your responses and the correct answers.</p></div>
+    <div class="space-y-5">
+        {% for item in review %}
+        <section class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+            <div class="flex flex-wrap justify-between gap-3 mb-4">
+                <h4 class="font-semibold text-gray-900">{{ forloop.counter }}. {{ item.question.text }}</h4>
+                <span class="text-sm font-semibold {% if item.earned_points %}text-green-700{% else %}text-gray-500{% endif %}">{{ item.earned_points }} / {{ item.question.points }} points</span>
+            </div>
+            {% if item.answer %}<p class="text-sm mb-2 {% if item.answer.choice.is_correct %}text-green-700{% else %}text-red-700{% endif %}">Your answer: <strong>{{ item.answer.choice.text }}</strong> — {% if item.answer.choice.is_correct %}Correct{% else %}Incorrect{% endif %}</p>
+            {% else %}<p class="text-sm text-amber-700 mb-2">You did not answer this question.</p>{% endif %}
+            {% if item.correct_choice %}<p class="text-sm text-gray-700">Correct answer: <strong>{{ item.correct_choice.text }}</strong></p>{% endif %}
+        </section>
+        {% empty %}<p class="text-gray-500">There are no questions to review.</p>{% endfor %}
     </div>
 </div>
 {% endblock %}

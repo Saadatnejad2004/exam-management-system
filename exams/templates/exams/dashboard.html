@@ -54,4 +54,31 @@
         </div>
     {% endfor %}
 </div>
+
+{% if not user.is_staff %}
+<div class="mt-12">
+    <h3 class="text-xl font-bold text-gray-900 mb-4">My Attempt History</h3>
+    <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+        <div class="overflow-x-auto">
+            <table class="w-full text-left">
+                <thead class="bg-gray-50 text-xs font-semibold text-gray-500 uppercase">
+                    <tr><th class="px-6 py-4">Exam</th><th class="px-6 py-4">Started</th><th class="px-6 py-4">Status</th><th class="px-6 py-4">Score</th><th class="px-6 py-4 text-right">Action</th></tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                    {% for attempt in attempts %}
+                    <tr>
+                        <td class="px-6 py-4 font-medium text-gray-900">{{ attempt.exam.title }}</td>
+                        <td class="px-6 py-4 text-sm text-gray-500">{{ attempt.started_at|date:"M d, Y H:i" }}</td>
+                        <td class="px-6 py-4">{% if attempt.completed_at %}<span class="text-green-700 text-sm font-medium">Completed</span>{% else %}<span class="text-amber-700 text-sm font-medium">In progress</span>{% endif %}</td>
+                        <td class="px-6 py-4 text-sm text-gray-700">{% if attempt.completed_at %}{{ attempt.score }} / {{ attempt.total_points }}{% else %}—{% endif %}</td>
+                        <td class="px-6 py-4 text-right">{% if attempt.completed_at %}<a href="{% url 'exam_result' attempt.pk %}" class="text-indigo-600 hover:text-indigo-800 font-medium">View result</a>{% else %}<a href="{% url 'take_exam' attempt.exam_id %}" class="text-indigo-600 hover:text-indigo-800 font-medium">Continue exam</a>{% endif %}</td>
+                    </tr>
+                    {% empty %}<tr><td colspan="5" class="px-6 py-8 text-center text-gray-500">You have not started any exams yet.</td></tr>{% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+{% endif %}
+
 {% endblock %}

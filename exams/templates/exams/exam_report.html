@@ -22,6 +22,19 @@
     </div>
 </div>
 
+<div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-8">
+    <div class="bg-white rounded-xl border border-gray-200 p-6"><p class="text-sm text-gray-500">Completed attempts</p><p class="text-3xl font-bold text-gray-900 mt-1">{{ total_attempts }}</p></div>
+    <div class="bg-white rounded-xl border border-gray-200 p-6"><p class="text-sm text-gray-500">Pass rate (50%+)</p><p class="text-3xl font-bold text-gray-900 mt-1">{{ pass_rate }}%</p></div>
+    <div class="bg-white rounded-xl border border-gray-200 p-6"><p class="text-sm text-gray-500">Class average</p><p class="text-3xl font-bold text-gray-900 mt-1">{{ avg_score }}%</p></div>
+</div>
+<div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 mb-8">
+    <h3 class="text-lg font-bold text-gray-900 mb-4">Question Accuracy</h3>
+    <div class="space-y-4">
+        {% for item in question_stats %}
+        <div><div class="flex justify-between gap-4 text-sm mb-1"><span class="text-gray-700">{{ forloop.counter }}. {{ item.question.text|truncatechars:90 }}</span><span class="font-semibold text-gray-900">{{ item.accuracy }}% ({{ item.correct_count }}/{{ item.attempt_count }})</span></div><div class="h-2 bg-gray-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-600 rounded-full" style="width: {{ item.accuracy }}%"></div></div></div>
+        {% empty %}<p class="text-sm text-gray-500">No questions available.</p>{% endfor %}
+    </div>
+</div>
 <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
     <table class="w-full text-left border-collapse">
         <thead>

@@ -47,6 +47,11 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             context["exams"] = Exam.objects.filter(created_by=self.request.user).order_by("-created_at")
         else:
             context["exams"] = Exam.objects.filter(is_published=True).order_by("-created_at")
+            context["attempts"] = (
+                ExamAttempt.objects.filter(user=self.request.user)
+                .select_related("exam")
+                .order_by("-started_at")
+            )
         return context
 
 
@@ -256,9 +261,34 @@ class ExamResultView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        attempt = get_object_or_404(ExamAttempt, pk=self.kwargs["pk"], user=self.request.user)
+        attempt = get_object_or_404(
+            ExamAttempt.objects.filter(completed_at__isnull=False)
+            .select_related("exam")
+            .prefetch_related("answers__question", "answers__choice"),
+            pk=self.kwargs["pk"],
+            user=self.request.user,
+        )
+        answers_by_question = {
+            answer.question_id: answer for answer in attempt.answers.all()
+        }
+        review = []
+        for question in attempt.exam.questions.prefetch_related("choices").all():
+            answer = answers_by_question.get(question.pk)
+            correct_choice = question.choices.filter(is_correct=True).first()
+            earned_points = question.points if answer and answer.choice.is_correct else 0
+            review.append({
+                "question": question,
+                "answer": answer,
+                "correct_choice": correct_choice,
+                "earned_points": earned_points,
+            })
+
         context["attempt"] = attempt
-        context["percentage"] = round((attempt.score / attempt.total_points) * 100, 1) if attempt.total_points else 0
+        context["percentage"] = (
+            round((attempt.score / attempt.total_points) * 100, 1)
+            if attempt.total_points else 0
+        )
+        context["review"] = review
         return context
 
 
@@ -268,7 +298,37 @@ class ExamReportView(TeacherRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         exam = get_object_or_404(Exam, pk=self.kwargs["pk"], created_by=self.request.user)
-        attempts = ExamAttempt.objects.filter(exam=exam, completed_at__isnull=False).select_related("user").order_by("-completed_at")
-        percentages = [attempt.score / attempt.total_points * 100 for attempt in attempts if attempt.total_points]
-        context.update({"exam": exam, "attempts": attempts, "avg_score": round(sum(percentages) / len(percentages), 1) if percentages else 0})
+        attempts = list(
+            ExamAttempt.objects.filter(exam=exam, completed_at__isnull=False)
+            .select_related("user").order_by("-completed_at")
+        )
+        percentages = [
+            attempt.score / attempt.total_points * 100
+            for attempt in attempts if attempt.total_points
+        ]
+        pass_count = sum(value >= 50 for value in percentages)
+        question_stats = []
+        attempt_ids = [attempt.pk for attempt in attempts]
+        for question in exam.questions.all():
+            correct_count = StudentAnswer.objects.filter(
+                attempt_id__in=attempt_ids,
+                question=question,
+                choice__is_correct=True,
+            ).count()
+            accuracy = round(correct_count / len(attempts) * 100, 1) if attempts else 0
+            question_stats.append({
+                "question": question,
+                "correct_count": correct_count,
+                "attempt_count": len(attempts),
+                "accuracy": accuracy,
+            })
+
+        context.update({
+            "exam": exam,
+            "attempts": attempts,
+            "total_attempts": len(attempts),
+            "avg_score": round(sum(percentages) / len(percentages), 1) if percentages else 0,
+            "pass_rate": round(pass_count / len(percentages) * 100, 1) if percentages else 0,
+            "question_stats": question_stats,
+        })
         return context
