@@ -229,3 +229,61 @@ class ExamSecurityAndTimingTests(TestCase):
         self.assertEqual(response.context["pass_rate"], 100)
         self.assertEqual(response.context["question_stats"][0]["accuracy"], 100)
 
+
+
+    def test_profile_page_updates_only_the_logged_in_user(self):
+        self.client.login(username="student", password="StrongPass123!")
+        response = self.client.post(reverse("profile"), {
+            "first_name": "Alex",
+            "last_name": "Student",
+            "email": "alex@example.com",
+        })
+        self.assertRedirects(response, reverse("profile"))
+        self.student.refresh_from_db()
+        self.assertEqual(self.student.first_name, "Alex")
+        self.assertEqual(self.student.email, "alex@example.com")
+
+    def test_profile_requires_authentication(self):
+        response = self.client.get(reverse("profile"))
+        self.assertEqual(response.status_code, 302)
+        self.assertIn(reverse("login"), response.url)
+
+    def test_password_change_uses_current_password_and_keeps_session(self):
+        self.client.login(username="student", password="StrongPass123!")
+        response = self.client.post(reverse("password_change"), {
+            "old_password": "StrongPass123!",
+            "new_password1": "NewSafePass456!",
+            "new_password2": "NewSafePass456!",
+        })
+        self.assertRedirects(response, reverse("password_change_done"))
+        self.student.refresh_from_db()
+        self.assertTrue(self.student.check_password("NewSafePass456!"))
+        self.assertTrue(response.wsgi_request.user.is_authenticated)
+        dashboard_response = self.client.get(reverse("dashboard"))
+        self.assertEqual(dashboard_response.status_code, 200)
+
+    def test_student_search_never_exposes_drafts(self):
+        draft = Exam.objects.create(title="Secret Draft Physics", created_by=self.teacher)
+        self.client.login(username="student", password="StrongPass123!")
+        response = self.client.get(reverse("dashboard"), {"q": "Physics", "status": "draft"})
+        self.assertContains(response, self.exam.title)
+        self.assertNotContains(response, draft.title)
+
+    def test_teacher_can_filter_owned_exams_by_publication_status(self):
+        draft = Exam.objects.create(title="Teacher Draft", created_by=self.teacher)
+        self.client.login(username="teacher", password="StrongPass123!")
+        response = self.client.get(reverse("dashboard"), {"status": "draft"})
+        self.assertContains(response, draft.title)
+        self.assertNotContains(response, self.exam.title)
+
+    def test_dashboard_exam_list_is_paginated(self):
+        for index in range(7):
+            Exam.objects.create(
+                title=f"Additional exam {index}",
+                created_by=self.teacher,
+                is_published=True,
+            )
+        self.client.login(username="student", password="StrongPass123!")
+        response = self.client.get(reverse("dashboard"))
+        self.assertEqual(response.context["exam_page"].paginator.per_page, 6)
+        self.assertEqual(response.context["exam_page"].paginator.num_pages, 2)

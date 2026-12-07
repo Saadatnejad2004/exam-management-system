@@ -1,16 +1,21 @@
 from django.contrib import messages
 from django.contrib.auth import login
 from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
-from django.contrib.auth.views import LoginView, LogoutView
+from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView as DjangoPasswordChangeView
+from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views import View
-from django.views.generic import CreateView, TemplateView
+from django.views.generic import CreateView, TemplateView, UpdateView
 
-from .forms import ChoiceForm, CustomLoginForm, ExamForm, QuestionForm, UserRegisterForm
+from .forms import (
+    ChoiceForm, CustomLoginForm, CustomPasswordChangeForm, ExamForm,
+    QuestionForm, UserProfileForm, UserRegisterForm,
+)
 from .models import Choice, Exam, ExamAttempt, Question, StudentAnswer
 
 
@@ -43,16 +48,73 @@ class DashboardView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+        query = self.request.GET.get("q", "").strip()
+        status_filter = self.request.GET.get("status", "").strip()
+
         if self.request.user.is_staff:
-            context["exams"] = Exam.objects.filter(created_by=self.request.user).order_by("-created_at")
+            exams = Exam.objects.filter(created_by=self.request.user)
+            if status_filter == "published":
+                exams = exams.filter(is_published=True)
+            elif status_filter == "draft":
+                exams = exams.filter(is_published=False)
         else:
-            context["exams"] = Exam.objects.filter(is_published=True).order_by("-created_at")
-            context["attempts"] = (
+            # Students must never see drafts, regardless of query parameters.
+            exams = Exam.objects.filter(is_published=True)
+
+        if query:
+            exams = exams.filter(Q(title__icontains=query) | Q(description__icontains=query))
+
+        exam_page = Paginator(exams.order_by("-created_at"), 6).get_page(
+            self.request.GET.get("page")
+        )
+        context.update({
+            "exams": exam_page,
+            "exam_page": exam_page,
+            "search_query": query,
+            "status_filter": status_filter,
+        })
+
+        if not self.request.user.is_staff:
+            attempts = (
                 ExamAttempt.objects.filter(user=self.request.user)
                 .select_related("exam")
                 .order_by("-started_at")
             )
+            attempt_page = Paginator(attempts, 10).get_page(
+                self.request.GET.get("attempt_page")
+            )
+            context["attempts"] = attempt_page
+            context["attempt_page"] = attempt_page
         return context
+
+
+class ProfileView(LoginRequiredMixin, UpdateView):
+    form_class = UserProfileForm
+    template_name = "exams/profile.html"
+
+    def get_object(self, queryset=None):
+        return self.request.user
+
+    def get_success_url(self):
+        return reverse_lazy("profile")
+
+    def form_valid(self, form):
+        messages.success(self.request, "Your profile has been updated.")
+        return super().form_valid(form)
+
+
+class AccountPasswordChangeView(LoginRequiredMixin, DjangoPasswordChangeView):
+    form_class = CustomPasswordChangeForm
+    template_name = "exams/password_change.html"
+    success_url = reverse_lazy("password_change_done")
+
+    def form_valid(self, form):
+        messages.success(self.request, "Your password has been changed.")
+        return super().form_valid(form)
+
+
+class PasswordChangeDoneView(LoginRequiredMixin, TemplateView):
+    template_name = "exams/password_change_done.html"
 
 
 class TeacherRequiredMixin(LoginRequiredMixin, UserPassesTestMixin):

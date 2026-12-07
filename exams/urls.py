@@ -6,6 +6,9 @@ urlpatterns = [
     path('login/', views.CustomLoginView.as_view(), name='login'),
     path('logout/', views.CustomLogoutView.as_view(), name='logout'),
     path('register/', views.register, name='register'),
+    path('profile/', views.ProfileView.as_view(), name='profile'),
+    path('password/change/', views.AccountPasswordChangeView.as_view(), name='password_change'),
+    path('password/change/done/', views.PasswordChangeDoneView.as_view(), name='password_change_done'),
     
     # Dashboard & Modules
     path('', views.DashboardView.as_view(), name='dashboard'),
