@@ -32,3 +32,8 @@ Public registration intentionally creates student accounts only. Do not expose t
 
 ## Tests
 Run `python manage.py test` after installing dependencies.
+
+## Deployment
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for production environment variables,
+PostgreSQL, HTTPS security, static files, and the Gunicorn start command.
