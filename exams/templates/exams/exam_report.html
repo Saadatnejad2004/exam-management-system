@@ -3,7 +3,7 @@
 <div class="flex justify-between items-center mb-8">
     <div>
         <h2 class="text-2xl font-bold text-gray-900">Reports: {{ exam.title }}</h2>
-        <p class="text-gray-500 text-sm mt-1">Total Attempts: {{ attempts.count }}</p>
+        <p class="text-gray-500 text-sm mt-1">Total Attempts: {{ total_attempts }}</p>
     </div>
     <a href="{% url 'exam_detail' exam.pk %}" class="bg-white border border-gray-300 text-gray-700 px-4 py-2 rounded-lg font-medium hover:bg-gray-50 transition">
         &larr; Back to Exam
@@ -52,7 +52,11 @@
                 <td class="px-6 py-4 text-gray-500 text-sm">{{ attempt.completed_at|date:"M d, Y H:i" }}</td>
                 <td class="px-6 py-4 text-gray-700">{{ attempt.score }} / {{ attempt.total_points }}</td>
                 <td class="px-6 py-4 text-right font-bold text-gray-900">
-                    {% widthratio attempt.score attempt.total_points 100 %}%
+                    {% if attempt.total_points %}
+                        {% widthratio attempt.score attempt.total_points 100 %}%
+                    {% else %}
+                        N/A
+                    {% endif %}
                 </td>
             </tr>
             {% empty %}
@@ -66,4 +70,27 @@
         </tbody>
     </table>
 </div>
+{% if attempts.has_other_pages %}
+<div class="flex justify-between items-center mt-6">
+    <span class="text-sm text-gray-500">
+        Page {{ attempts.number }} of {{ attempts.paginator.num_pages }}
+    </span>
+
+    <div class="flex gap-2">
+        {% if attempts.has_previous %}
+        <a href="?page={{ attempts.previous_page_number }}"
+           class="px-4 py-2 rounded-lg border border-gray-300 text-sm hover:bg-gray-50">
+            Previous
+        </a>
+        {% endif %}
+
+        {% if attempts.has_next %}
+        <a href="?page={{ attempts.next_page_number }}"
+           class="px-4 py-2 rounded-lg border border-gray-300 text-sm hover:bg-gray-50">
+            Next
+        </a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 {% endblock %}

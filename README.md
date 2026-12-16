@@ -1,39 +1,35 @@
-# Online Examination System (Django)
+# Exam Management System — Phase 8 dashboard update
 
-A server-rendered online examination platform with teacher-managed exams, multiple-choice questions, automatic grading, and student results.
+Based on the latest inspected GitHub `main` commit:
+`9b5e4d11aae99457fc9906044bbb9e27205a3607`
+("Redesigned the overall look of the site", 2026-12-09).
 
-## Features
-- Student registration and login; teacher accounts are provisioned by an administrator.
-- Teachers create and manage only their own exams, questions, choices, and reports.
-- One attempt per student and exam.
-- Server-enforced exam deadlines that persist across page refreshes.
-- Automatic grading and protected student results.
+## Included files
+- `exams/templates/base.html`: retains the latest dark sidebar/topbar shell and restores Profile + Change Password navigation links.
+- `exams/templates/exams/dashboard.html`: redesigned teacher/student dashboards, retaining search, teacher status filtering, six-item exam pagination, student attempt history, and attempt-history pagination.
+- `views_dashboard.patch`: adds a single aggregate for dashboard metrics and annotates question counts to remove the per-card `exam.questions.count` N+1 query. Summary metrics remain independent of search, status filters, and pagination.
 
-## Requirements
-- Python 3.12+
-- Django 6.1.x (see `requirements.txt`)
+## Apply
+From the repository root, copy the two template files into their matching paths, then apply the view patch:
 
-## Local setup
-1. `python -m venv .venv`
-2. Activate the environment (`source .venv/bin/activate` on macOS/Linux).
-3. `pip install -r requirements.txt`
-4. Copy `.env.example` to `.env` and replace the example secret, or set the environment variables directly. The settings load `.env` automatically.
-5. `python manage.py migrate`
-6. Create a teacher account with `python manage.py createsuperuser`, or promote an existing user through Django admin by setting `is_staff=True`.
-7. `python manage.py runserver`
+    git apply --check views_dashboard.patch
+    git apply views_dashboard.patch
 
-Public registration intentionally creates student accounts only. Do not expose teacher privileges through a public registration form.
+If the patch does not match because your local `views.py` has diverged from GitHub `main`, do not force it. Apply the same small changes manually:
+1. Change `from django.db.models import Q` to `from django.db.models import Count, Q`.
+2. In `DashboardView`, after selecting the role-scoped `exams` queryset and before applying the search query, add the `dashboard_stats = exams.aggregate(...)` block from the patch.
+3. Before pagination, add `exams = exams.annotate(question_count=Count("questions"))`.
+4. Add `"dashboard_stats": dashboard_stats` to the context update.
+5. The template reads `exam.question_count`, not `exam.questions.count`.
 
-## Configuration
-- `DJANGO_SECRET_KEY`: required for production; use a long random secret.
-- `DJANGO_DEBUG`: defaults to `False`.
-- `DJANGO_ALLOWED_HOSTS`: comma-separated hostnames.
-- `DJANGO_EMAIL_*`: optional email backend and SMTP configuration.
+## Verification
+Run:
 
-## Tests
-Run `python manage.py test` after installing dependencies.
+    python manage.py check
+    python manage.py test
+    python manage.py makemigrations --check --dry-run
+    git diff --check
 
-## Deployment
+Then manually test teacher/student dashboards, search, teacher status filters, both pagination controls, profile/password navigation, and mobile layout.
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for production environment variables,
-PostgreSQL, HTTPS security, static files, and the Gunicorn start command.
+No tests were run against your local checkout by generating this bundle. This bundle does not push or commit changes to GitHub.

@@ -1,131 +1,349 @@
 {% extends 'base.html' %}
+
+{% block title %}
+    {% if user.is_staff %}Teacher Dashboard{% else %}Student Dashboard{% endif %} | Exam Management
+{% endblock %}
+
+{% block page_breadcrumb %}
+    {% if user.is_staff %}Teacher Workspace{% else %}Student Workspace{% endif %}
+{% endblock %}
+
 {% block content %}
-<div class="flex justify-between items-center mb-8">
-    <div>
-        <h2 class="text-2xl font-bold text-gray-900">
-            {% if user.is_staff %}Teacher Dashboard{% else %}Student Dashboard{% endif %}
-        </h2>
-        <p class="text-gray-500 text-sm mt-1">Manage your exams and performance</p>
-    </div>
-    {% if user.is_staff %}
-        <a href="{% url 'exam_create' %}" class="bg-indigo-600 text-white px-5 py-2.5 rounded-lg font-medium hover:bg-indigo-700 transition shadow-sm flex items-center gap-2">
-            <i data-lucide="plus" class="w-4 h-4"></i> Create New Exam
-        </a>
-    {% endif %}
-</div>
+<section class="space-y-8">
 
-
-<form method="get" class="bg-white rounded-xl border border-gray-200 p-4 mb-6 grid grid-cols-1 sm:grid-cols-12 gap-3">
-    <div class="sm:col-span-7">
-        <label for="exam-search" class="sr-only">Search exams</label>
-        <input id="exam-search" type="search" name="q" value="{{ search_query }}" placeholder="Search exams by title or description..." class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 outline-none">
-    </div>
-    {% if user.is_staff %}
-    <div class="sm:col-span-3">
-        <label for="exam-status" class="sr-only">Publication status</label>
-        <select id="exam-status" name="status" class="w-full px-4 py-2.5 rounded-lg border border-gray-300 focus:ring-2 focus:ring-indigo-500 outline-none">
-            <option value="">All statuses</option>
-            <option value="published" {% if status_filter == "published" %}selected{% endif %}>Published</option>
-            <option value="draft" {% if status_filter == "draft" %}selected{% endif %}>Draft</option>
-        </select>
-    </div>
-    {% endif %}
-    <div class="sm:col-span-2 flex gap-2">
-        <button type="submit" class="flex-1 bg-indigo-600 text-white px-4 py-2.5 rounded-lg font-medium hover:bg-indigo-700">Search</button>
-        <a href="{% url 'dashboard' %}" class="px-3 py-2.5 rounded-lg bg-gray-100 text-gray-700 hover:bg-gray-200">Clear</a>
-    </div>
-</form>
-
-<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-    {% for exam in exams %}
-        <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6 flex flex-col hover:shadow-md transition">
-            <div class="flex justify-between items-start mb-4">
-                <h3 class="text-lg font-bold text-gray-900">{{ exam.title }}</h3>
-                {% if user.is_staff and exam.is_published %}
-                    <span class="bg-green-50 text-green-700 text-xs font-semibold px-2.5 py-1 rounded-full">Published</span>
-                {% elif user.is_staff %}
-                    <span class="bg-amber-50 text-amber-700 text-xs font-semibold px-2.5 py-1 rounded-full">Draft</span>
-                {% endif %}
-                <span class="bg-indigo-50 text-indigo-700 text-xs font-semibold px-2.5 py-1 rounded-full">{{ exam.duration_minutes }} mins</span>
-            </div>
-            
-            <p class="text-gray-500 text-sm mb-6 flex-grow">{{ exam.description|default:"No description provided."|truncatechars:100 }}</p>
-            
-            <div class="flex items-center gap-4 text-sm text-gray-500 mb-6">
-                <div class="flex items-center gap-1"><i data-lucide="file-text" class="w-4 h-4"></i> {{ exam.questions.count }} Questions</div>
-            </div>
-            
-            <div class="pt-4 border-t border-gray-100">
+    <!-- Dashboard heading -->
+    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-indigo-600 mb-2">
+                {% if user.is_staff %}Teacher workspace{% else %}Student workspace{% endif %}
+            </p>
+            <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-gray-900">
+                {% if user.is_staff %}Your exams{% else %}Available exams{% endif %}
+            </h1>
+            <p class="text-sm text-gray-500 mt-2">
                 {% if user.is_staff %}
-                    <div class="flex gap-3">
-                        <a href="{% url 'exam_detail' exam.pk %}" class="flex-1 text-center bg-gray-100 text-gray-700 py-2 rounded-lg font-medium hover:bg-gray-200 transition">Manage</a>
-                        <a href="{% url 'exam_report' exam.pk %}" class="flex-1 text-center bg-indigo-50 text-indigo-700 py-2 rounded-lg font-medium hover:bg-indigo-100 transition">Reports</a>
-                    </div>
+                    Create, organize, and review the exams you own.
                 {% else %}
-                    <a href="{% url 'take_exam' exam.pk %}" class="block w-full text-center bg-indigo-600 text-white py-2 rounded-lg font-medium hover:bg-indigo-700 transition">Take Exam</a>
+                    Find an exam or review your previous attempts.
                 {% endif %}
+            </p>
+        </div>
+
+        {% if user.is_staff %}
+            <a href="{% url 'exam_create' %}"
+               class="inline-flex items-center justify-center gap-2 bg-indigo-600 text-white px-5 py-3 rounded-xl font-semibold hover:bg-indigo-700 shadow-sm">
+                <i data-lucide="plus" class="w-4 h-4"></i>
+                Create New Exam
+            </a>
+        {% endif %}
+    </div>
+
+    <!-- Overview metrics -->
+    {% if user.is_staff %}
+        <div class="grid grid-cols-2 xl:grid-cols-4 gap-4">
+            <article class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <p class="text-sm text-gray-500">Total exams</p>
+                    <span class="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
+                        <i data-lucide="files" class="w-5 h-5"></i>
+                    </span>
+                </div>
+                <p class="text-2xl font-bold text-gray-900 mt-3">{{ dashboard_stats.total_exams }}</p>
+            </article>
+
+            <article class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <p class="text-sm text-gray-500">Published</p>
+                    <span class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center">
+                        <i data-lucide="badge-check" class="w-5 h-5"></i>
+                    </span>
+                </div>
+                <p class="text-2xl font-bold text-gray-900 mt-3">{{ dashboard_stats.published_exams }}</p>
+            </article>
+
+            <article class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <p class="text-sm text-gray-500">Drafts</p>
+                    <span class="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <i data-lucide="file-pen-line" class="w-5 h-5"></i>
+                    </span>
+                </div>
+                <p class="text-2xl font-bold text-gray-900 mt-3">{{ dashboard_stats.draft_exams }}</p>
+            </article>
+
+            <article class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+                <div class="flex items-center justify-between">
+                    <p class="text-sm text-gray-500">Total questions</p>
+                    <span class="w-9 h-9 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                        <i data-lucide="list-checks" class="w-5 h-5"></i>
+                    </span>
+                </div>
+                <p class="text-2xl font-bold text-gray-900 mt-3">{{ dashboard_stats.total_questions }}</p>
+            </article>
+        </div>
+    {% else %}
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 max-w-2xl">
+            <article class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+                <p class="text-sm text-gray-500">Available exams</p>
+                <p class="text-2xl font-bold text-gray-900 mt-3">{{ dashboard_stats.total_exams }}</p>
+            </article>
+            <article class="bg-white border border-gray-200 rounded-2xl p-5 shadow-sm">
+                <p class="text-sm text-gray-500">Available questions</p>
+                <p class="text-2xl font-bold text-gray-900 mt-3">{{ dashboard_stats.total_questions }}</p>
+            </article>
+        </div>
+    {% endif %}
+
+    <!-- Search and filters -->
+    <form method="get"
+          class="bg-white rounded-2xl border border-gray-200 p-4 shadow-sm grid grid-cols-1 sm:grid-cols-12 gap-3">
+        <div class="{% if user.is_staff %}sm:col-span-7{% else %}sm:col-span-9{% endif %}">
+            <label for="exam-search" class="sr-only">Search exams</label>
+            <div class="relative">
+                <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                <input id="exam-search"
+                       type="search"
+                       name="q"
+                       value="{{ search_query }}"
+                       placeholder="Search exams by title or description..."
+                       class="w-full pl-10 pr-4 py-3 rounded-xl border border-gray-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
             </div>
         </div>
-    {% empty %}
-        <div class="col-span-full bg-white rounded-xl border border-dashed border-gray-300 p-12 text-center">
-            <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-gray-100 mb-4">
-                <i data-lucide="inbox" class="w-6 h-6 text-gray-400"></i>
+
+        {% if user.is_staff %}
+            <div class="sm:col-span-3">
+                <label for="exam-status" class="sr-only">Publication status</label>
+                <select id="exam-status"
+                        name="status"
+                        class="w-full px-4 py-3 rounded-xl border border-gray-300 bg-white focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none">
+                    <option value="">All statuses</option>
+                    <option value="published" {% if status_filter == "published" %}selected{% endif %}>Published</option>
+                    <option value="draft" {% if status_filter == "draft" %}selected{% endif %}>Draft</option>
+                </select>
             </div>
-            <h3 class="text-lg font-medium text-gray-900 mb-1">No exams available</h3>
-            <p class="text-gray-500 text-sm">There are currently no exams to display.</p>
+        {% endif %}
+
+        <div class="sm:col-span-2 flex gap-2">
+            <button type="submit"
+                    class="flex-1 bg-indigo-600 text-white px-4 py-3 rounded-xl font-semibold hover:bg-indigo-700">
+                Search
+            </button>
+            <a href="{% url 'dashboard' %}"
+               class="inline-flex items-center justify-center px-4 py-3 rounded-xl bg-gray-100 text-gray-700 hover:bg-gray-200"
+               aria-label="Clear search and filters">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </a>
         </div>
-    {% endfor %}
-</div>
+    </form>
 
+    <!-- Exam cards -->
+    <div>
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="text-lg font-bold text-gray-900">
+                {% if user.is_staff %}Your exam library{% else %}Exams to take{% endif %}
+            </h2>
+            <span class="text-sm text-gray-500">
+                {{ exam_page.paginator.count }} result{{ exam_page.paginator.count|pluralize }}
+            </span>
+        </div>
 
-{% if exam_page.has_other_pages %}
-<nav class="flex flex-wrap items-center justify-center gap-2 mt-8" aria-label="Exam pages">
-    {% if exam_page.has_previous %}
-    <a class="px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm" href="?q={{ search_query|urlencode }}&status={{ status_filter|urlencode }}&page={{ exam_page.previous_page_number }}">Previous</a>
-    {% endif %}
-    <span class="px-3 py-2 text-sm text-gray-600">Page {{ exam_page.number }} of {{ exam_page.paginator.num_pages }}</span>
-    {% if exam_page.has_next %}
-    <a class="px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm" href="?q={{ search_query|urlencode }}&status={{ status_filter|urlencode }}&page={{ exam_page.next_page_number }}">Next</a>
-    {% endif %}
-</nav>
-{% endif %}
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
+            {% for exam in exams %}
+                <article class="bg-white rounded-2xl border border-gray-200 p-6 shadow-sm hover:shadow-md hover:border-indigo-200 transition flex flex-col min-w-0">
+                    <div class="flex items-start justify-between gap-3 mb-4">
+                        <div class="min-w-0">
+                            <p class="text-xs text-gray-400 mb-1">EXAM</p>
+                            <h3 class="text-lg font-bold text-gray-900 break-words">{{ exam.title }}</h3>
+                        </div>
 
-{% if not user.is_staff %}
-<div class="mt-12">
-    <h3 class="text-xl font-bold text-gray-900 mb-4">My Attempt History</h3>
-    <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
-        <div class="overflow-x-auto">
-            <table class="w-full text-left">
-                <thead class="bg-gray-50 text-xs font-semibold text-gray-500 uppercase">
-                    <tr><th class="px-6 py-4">Exam</th><th class="px-6 py-4">Started</th><th class="px-6 py-4">Status</th><th class="px-6 py-4">Score</th><th class="px-6 py-4 text-right">Action</th></tr>
-                </thead>
-                <tbody class="divide-y divide-gray-100">
-                    {% for attempt in attempts %}
-                    <tr>
-                        <td class="px-6 py-4 font-medium text-gray-900">{{ attempt.exam.title }}</td>
-                        <td class="px-6 py-4 text-sm text-gray-500">{{ attempt.started_at|date:"M d, Y H:i" }}</td>
-                        <td class="px-6 py-4">{% if attempt.completed_at %}<span class="text-green-700 text-sm font-medium">Completed</span>{% else %}<span class="text-amber-700 text-sm font-medium">In progress</span>{% endif %}</td>
-                        <td class="px-6 py-4 text-sm text-gray-700">{% if attempt.completed_at %}{{ attempt.score }} / {{ attempt.total_points }}{% else %}—{% endif %}</td>
-                        <td class="px-6 py-4 text-right">{% if attempt.completed_at %}<a href="{% url 'exam_result' attempt.pk %}" class="text-indigo-600 hover:text-indigo-800 font-medium">View result</a>{% else %}<a href="{% url 'take_exam' attempt.exam_id %}" class="text-indigo-600 hover:text-indigo-800 font-medium">Continue exam</a>{% endif %}</td>
-                    </tr>
-                    {% empty %}<tr><td colspan="5" class="px-6 py-8 text-center text-gray-500">You have not started any exams yet.</td></tr>{% endfor %}
-                </tbody>
-            </table>
+                        {% if user.is_staff %}
+                            {% if exam.is_published %}
+                                <span class="shrink-0 bg-emerald-50 text-emerald-700 text-xs font-semibold px-3 py-1.5 rounded-full">Published</span>
+                            {% else %}
+                                <span class="shrink-0 bg-amber-50 text-amber-700 text-xs font-semibold px-3 py-1.5 rounded-full">Draft</span>
+                            {% endif %}
+                        {% else %}
+                            <span class="shrink-0 bg-indigo-50 text-indigo-700 text-xs font-semibold px-3 py-1.5 rounded-full">Available</span>
+                        {% endif %}
+                    </div>
+
+                    <p class="text-sm text-gray-500 leading-6 mb-6 flex-grow">
+                        {{ exam.description|default:"No description provided."|truncatechars:120 }}
+                    </p>
+
+                    <div class="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-gray-500 mb-5">
+                        <span class="inline-flex items-center gap-2">
+                            <i data-lucide="clock-3" class="w-4 h-4"></i>
+                            {{ exam.duration_minutes }} min
+                        </span>
+                        <span class="inline-flex items-center gap-2">
+                            <i data-lucide="file-text" class="w-4 h-4"></i>
+                            {{ exam.question_count }} question{{ exam.question_count|pluralize }}
+                        </span>
+                    </div>
+
+                    <div class="pt-4 border-t border-gray-100">
+                        {% if user.is_staff %}
+                            <div class="grid grid-cols-2 gap-3">
+                                <a href="{% url 'exam_detail' exam.pk %}"
+                                   class="inline-flex items-center justify-center gap-2 bg-gray-100 text-gray-700 py-2.5 px-3 rounded-xl font-semibold hover:bg-gray-200">
+                                    <i data-lucide="settings-2" class="w-4 h-4"></i>
+                                    Manage
+                                </a>
+                                <a href="{% url 'exam_report' exam.pk %}"
+                                   class="inline-flex items-center justify-center gap-2 bg-indigo-50 text-indigo-700 py-2.5 px-3 rounded-xl font-semibold hover:bg-indigo-100">
+                                    <i data-lucide="chart-no-axes-column" class="w-4 h-4"></i>
+                                    Reports
+                                </a>
+                            </div>
+                        {% else %}
+                            <a href="{% url 'take_exam' exam.pk %}"
+                               class="inline-flex items-center justify-center gap-2 w-full bg-indigo-600 text-white py-2.5 px-4 rounded-xl font-semibold hover:bg-indigo-700">
+                                Start Exam
+                                <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                            </a>
+                        {% endif %}
+                    </div>
+                </article>
+            {% empty %}
+                <div class="col-span-full bg-white rounded-2xl border border-dashed border-gray-300 p-10 sm:p-14 text-center">
+                    <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-gray-100 text-gray-400 mb-4">
+                        <i data-lucide="inbox" class="w-7 h-7"></i>
+                    </div>
+                    <h3 class="text-lg font-semibold text-gray-900 mb-2">
+                        {% if search_query %}No matching exams{% elif user.is_staff %}No exams created yet{% else %}No exams available{% endif %}
+                    </h3>
+                    <p class="text-sm text-gray-500 max-w-md mx-auto">
+                        {% if search_query %}
+                            Try a different search term or clear your filters.
+                        {% elif user.is_staff %}
+                            Create your first exam to start building your exam library.
+                        {% else %}
+                            There are currently no published exams. Check back later.
+                        {% endif %}
+                    </p>
+                    {% if user.is_staff and not search_query %}
+                        <a href="{% url 'exam_create' %}"
+                           class="inline-flex items-center gap-2 mt-5 bg-indigo-600 text-white px-4 py-2.5 rounded-xl font-semibold hover:bg-indigo-700">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            Create an exam
+                        </a>
+                    {% endif %}
+                </div>
+            {% endfor %}
         </div>
     </div>
-</div>
 
-    {% if attempt_page.has_other_pages %}
-    <nav class="flex flex-wrap items-center justify-center gap-2 mt-4" aria-label="Attempt history pages">
-        {% if attempt_page.has_previous %}
-        <a class="px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm" href="?q={{ search_query|urlencode }}&attempt_page={{ attempt_page.previous_page_number }}">Previous</a>
-        {% endif %}
-        <span class="px-3 py-2 text-sm text-gray-600">Page {{ attempt_page.number }} of {{ attempt_page.paginator.num_pages }}</span>
-        {% if attempt_page.has_next %}
-        <a class="px-3 py-2 rounded-lg bg-white border border-gray-200 text-sm" href="?q={{ search_query|urlencode }}&attempt_page={{ attempt_page.next_page_number }}">Next</a>
-        {% endif %}
-    </nav>
+    <!-- Exam pagination -->
+    {% if exam_page.has_other_pages %}
+        <nav class="flex flex-wrap items-center justify-center gap-2" aria-label="Exam pages">
+            {% if exam_page.has_previous %}
+                <a class="px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-sm font-medium hover:bg-gray-50"
+                   href="?q={{ search_query|urlencode }}&status={{ status_filter|urlencode }}&page={{ exam_page.previous_page_number }}">
+                    Previous
+                </a>
+            {% endif %}
+            <span class="px-4 py-2.5 text-sm text-gray-600">
+                Page {{ exam_page.number }} of {{ exam_page.paginator.num_pages }}
+            </span>
+            {% if exam_page.has_next %}
+                <a class="px-4 py-2.5 rounded-xl bg-white border border-gray-200 text-sm font-medium hover:bg-gray-50"
+                   href="?q={{ search_query|urlencode }}&status={{ status_filter|urlencode }}&page={{ exam_page.next_page_number }}">
+                    Next
+                </a>
+            {% endif %}
+        </nav>
     {% endif %}
-{% endif %}
 
+    <!-- Student attempt history -->
+    {% if not user.is_staff %}
+        <section class="pt-2">
+            <div class="flex items-center justify-between gap-3 mb-4">
+                <div>
+                    <h2 class="text-lg font-bold text-gray-900">My Attempt History</h2>
+                    <p class="text-sm text-gray-500 mt-1">Track your progress and review completed exams.</p>
+                </div>
+                <span class="text-sm text-gray-500">
+                    {{ attempt_page.paginator.count }} attempt{{ attempt_page.paginator.count|pluralize }}
+                </span>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-gray-200 shadow-sm overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead class="bg-gray-50 text-xs font-semibold text-gray-500 uppercase tracking-wide">
+                            <tr>
+                                <th scope="col" class="px-5 sm:px-6 py-4">Exam</th>
+                                <th scope="col" class="px-5 sm:px-6 py-4">Started</th>
+                                <th scope="col" class="px-5 sm:px-6 py-4">Status</th>
+                                <th scope="col" class="px-5 sm:px-6 py-4">Score</th>
+                                <th scope="col" class="px-5 sm:px-6 py-4 text-right">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-gray-100">
+                            {% for attempt in attempts %}
+                                <tr class="hover:bg-gray-50">
+                                    <td class="px-5 sm:px-6 py-4 font-semibold text-gray-900">{{ attempt.exam.title }}</td>
+                                    <td class="px-5 sm:px-6 py-4 text-sm text-gray-500 whitespace-nowrap">{{ attempt.started_at|date:"M d, Y H:i" }}</td>
+                                    <td class="px-5 sm:px-6 py-4">
+                                        {% if attempt.completed_at %}
+                                            <span class="inline-flex items-center gap-1.5 text-emerald-700 text-sm font-medium">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                                Completed
+                                            </span>
+                                        {% else %}
+                                            <span class="inline-flex items-center gap-1.5 text-amber-700 text-sm font-medium">
+                                                <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                                In progress
+                                            </span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="px-5 sm:px-6 py-4 text-sm text-gray-700 whitespace-nowrap">
+                                        {% if attempt.completed_at %}
+                                            {{ attempt.score }} / {{ attempt.total_points }}
+                                        {% else %}
+                                            —
+                                        {% endif %}
+                                    </td>
+                                    <td class="px-5 sm:px-6 py-4 text-right whitespace-nowrap">
+                                        {% if attempt.completed_at %}
+                                            <a href="{% url 'exam_result' attempt.pk %}"
+                                               class="text-indigo-600 hover:text-indigo-800 font-semibold">View result</a>
+                                        {% else %}
+                                            <a href="{% url 'take_exam' attempt.exam_id %}"
+                                               class="text-indigo-600 hover:text-indigo-800 font-semibold">Continue</a>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                            {% empty %}
+                                <tr>
+                                    <td colspan="5" class="px-6 py-10 text-center text-sm text-gray-500">
+                                        You have not started any exams yet.
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            {% if attempt_page.has_other_pages %}
+                <nav class="flex flex-wrap items-center justify-center gap-2 mt-4" aria-label="Attempt history pages">
+                    {% if attempt_page.has_previous %}
+                        <a class="px-4 py-2 rounded-xl bg-white border border-gray-200 text-sm hover:bg-gray-50"
+                           href="?q={{ search_query|urlencode }}&attempt_page={{ attempt_page.previous_page_number }}">Previous</a>
+                    {% endif %}
+                    <span class="px-3 py-2 text-sm text-gray-600">
+                        Page {{ attempt_page.number }} of {{ attempt_page.paginator.num_pages }}
+                    </span>
+                    {% if attempt_page.has_next %}
+                        <a class="px-4 py-2 rounded-xl bg-white border border-gray-200 text-sm hover:bg-gray-50"
+                           href="?q={{ search_query|urlencode }}&attempt_page={{ attempt_page.next_page_number }}">Next</a>
+                    {% endif %}
+                </nav>
+            {% endif %}
+        </section>
+    {% endif %}
+
+</section>
 {% endblock %}

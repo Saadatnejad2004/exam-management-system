@@ -4,7 +4,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin, UserPassesTestMixin
 from django.contrib.auth.views import LoginView, LogoutView, PasswordChangeView as DjangoPasswordChangeView
 from django.core.paginator import Paginator
 from django.db import IntegrityError, transaction
-from django.db.models import Q
+from django.db.models import Avg, Count, ExpressionWrapper, F, FloatField, Q
 from django.http import Http404, HttpResponseForbidden
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse_lazy
@@ -52,26 +52,48 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         status_filter = self.request.GET.get("status", "").strip()
 
         if self.request.user.is_staff:
-            exams = Exam.objects.filter(created_by=self.request.user)
+            all_exams = Exam.objects.filter(created_by=self.request.user)
+        else:
+            # Students must never see drafts, regardless of query parameters.
+            all_exams = Exam.objects.filter(is_published=True)
+
+        dashboard_stats = all_exams.aggregate(
+            total_exams=Count("pk", distinct=True),
+            published_exams=Count(
+                "pk", filter=Q(is_published=True), distinct=True
+            ),
+            draft_exams=Count(
+                "pk", filter=Q(is_published=False), distinct=True
+            ),
+            total_questions=Count("questions"),
+        )
+
+        exams = all_exams
+
+        if self.request.user.is_staff:
             if status_filter == "published":
                 exams = exams.filter(is_published=True)
             elif status_filter == "draft":
                 exams = exams.filter(is_published=False)
-        else:
-            # Students must never see drafts, regardless of query parameters.
-            exams = Exam.objects.filter(is_published=True)
 
         if query:
-            exams = exams.filter(Q(title__icontains=query) | Q(description__icontains=query))
+            exams = exams.filter(
+                Q(title__icontains=query)
+                | Q(description__icontains=query)
+            )
 
-        exam_page = Paginator(exams.order_by("-created_at"), 6).get_page(
-            self.request.GET.get("page")
-        )
+        exams = exams.annotate(question_count=Count("questions"))
+
+        exam_page = Paginator(
+            exams.order_by("-created_at"), 6
+        ).get_page(self.request.GET.get("page"))
+
         context.update({
             "exams": exam_page,
             "exam_page": exam_page,
             "search_query": query,
             "status_filter": status_filter,
+            "dashboard_stats": dashboard_stats,
         })
 
         if not self.request.user.is_staff:
@@ -80,11 +102,14 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 .select_related("exam")
                 .order_by("-started_at")
             )
+
             attempt_page = Paginator(attempts, 10).get_page(
                 self.request.GET.get("attempt_page")
             )
+
             context["attempts"] = attempt_page
             context["attempt_page"] = attempt_page
+
         return context
 
 
@@ -354,43 +379,105 @@ class ExamResultView(LoginRequiredMixin, TemplateView):
         return context
 
 
+
 class ExamReportView(TeacherRequiredMixin, TemplateView):
     template_name = "exams/exam_report.html"
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        exam = get_object_or_404(Exam, pk=self.kwargs["pk"], created_by=self.request.user)
-        attempts = list(
-            ExamAttempt.objects.filter(exam=exam, completed_at__isnull=False)
-            .select_related("user").order_by("-completed_at")
+
+        exam = get_object_or_404(
+            Exam,
+            pk=self.kwargs["pk"],
+            created_by=self.request.user,
         )
-        percentages = [
-            attempt.score / attempt.total_points * 100
-            for attempt in attempts if attempt.total_points
-        ]
-        pass_count = sum(value >= 50 for value in percentages)
+
+        completed_attempts = ExamAttempt.objects.filter(
+            exam=exam,
+            completed_at__isnull=False,
+        )
+
+        # Calculate report metrics directly in the database.
+        score_summary = completed_attempts.aggregate(
+            total_attempts=Count("pk"),
+            scored_attempts=Count(
+                "pk",
+                filter=Q(total_points__gt=0),
+            ),
+            passed_attempts=Count(
+                "pk",
+                filter=(
+                    Q(total_points__gt=0)
+                    & Q(score__gte=F("total_points") * 0.5)
+                ),
+            ),
+            avg_score=Avg(
+                ExpressionWrapper(
+                    F("score") * 100.0 / F("total_points"),
+                    output_field=FloatField(),
+                ),
+                filter=Q(total_points__gt=0),
+            ),
+        )
+
+        total_attempts = score_summary["total_attempts"] or 0
+        scored_attempts = score_summary["scored_attempts"] or 0
+        passed_attempts = score_summary["passed_attempts"] or 0
+
+        avg_score = round(score_summary["avg_score"] or 0, 1)
+        pass_rate = (
+            round(passed_attempts / scored_attempts * 100, 1)
+            if scored_attempts
+            else 0
+        )
+
+        # Calculate accuracy for all questions in one database query.
+        questions = (
+            Question.objects.filter(exam=exam)
+            .annotate(
+                correct_count=Count(
+                    "studentanswer",
+                    filter=Q(
+                        studentanswer__attempt__exam=exam,
+                        studentanswer__attempt__completed_at__isnull=False,
+                        studentanswer__choice__is_correct=True,
+                    ),
+                    distinct=True,
+                )
+            )
+            .order_by("pk")
+        )
+
         question_stats = []
-        attempt_ids = [attempt.pk for attempt in attempts]
-        for question in exam.questions.all():
-            correct_count = StudentAnswer.objects.filter(
-                attempt_id__in=attempt_ids,
-                question=question,
-                choice__is_correct=True,
-            ).count()
-            accuracy = round(correct_count / len(attempts) * 100, 1) if attempts else 0
+
+        for question in questions:
+            correct_count = question.correct_count
+            accuracy = (
+                round(correct_count / total_attempts * 100, 1)
+                if total_attempts
+                else 0
+            )
+
             question_stats.append({
                 "question": question,
                 "correct_count": correct_count,
-                "attempt_count": len(attempts),
+                "attempt_count": total_attempts,
                 "accuracy": accuracy,
             })
 
+        # Load only one page of attempts into memory.
+        attempts_page = Paginator(
+            completed_attempts.select_related("user").order_by("-completed_at"),
+            25,
+        ).get_page(self.request.GET.get("page"))
+
         context.update({
             "exam": exam,
-            "attempts": attempts,
-            "total_attempts": len(attempts),
-            "avg_score": round(sum(percentages) / len(percentages), 1) if percentages else 0,
-            "pass_rate": round(pass_count / len(percentages) * 100, 1) if percentages else 0,
+            "attempts": attempts_page,
+            "total_attempts": total_attempts,
+            "avg_score": avg_score,
+            "pass_rate": pass_rate,
             "question_stats": question_stats,
         })
+
         return context
