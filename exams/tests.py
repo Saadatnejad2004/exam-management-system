@@ -1,8 +1,9 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import User
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, transaction, connection
 from django.test import TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -202,6 +203,66 @@ class ExamSecurityAndTimingTests(TestCase):
         self.assertContains(response, "Your answer:")
         self.assertContains(response, "Correct answer:")
         self.assertContains(response, "4")
+
+    def test_result_review_prefetches_choices_without_n_plus_one_queries(self):
+        questions = [self.question]
+
+        for index in range(4):
+            question = Question.objects.create(
+                exam=self.exam,
+                text=f"Additional question {index}",
+                points=1,
+            )
+            Choice.objects.create(
+                question=question,
+                text=f"Correct option {index}",
+                is_correct=True,
+            )
+            Choice.objects.create(
+                question=question,
+                text=f"Wrong option {index}",
+                is_correct=False,
+            )
+            questions.append(question)
+
+        attempt = ExamAttempt.objects.create(
+            user=self.student,
+            exam=self.exam,
+            duration_minutes=self.exam.duration_minutes,
+            score=2,
+            total_points=sum(question.points for question in questions),
+            completed_at=timezone.now(),
+        )
+
+        StudentAnswer.objects.create(
+            attempt=attempt,
+            question=self.question,
+            choice=self.correct,
+        )
+
+        self.client.login(username="student", password="StrongPass123!")
+
+        with CaptureQueriesContext(connection) as captured:
+            response = self.client.get(
+                reverse("exam_result", args=[attempt.pk])
+            )
+
+        self.assertEqual(response.status_code, 200)
+
+        choice_queries = [
+            query["sql"]
+            for query in captured.captured_queries
+            if 'FROM "exams_choice"' in query["sql"]
+        ]
+
+        self.assertEqual(len(choice_queries), 1)
+
+        self.assertEqual(len(choice_queries), 1)
+
+        self.assertEqual(len(response.context["review"]), 5)
+        self.assertTrue(
+            all(item["correct_choice"] for item in response.context["review"])
+        )
 
     def test_student_dashboard_shows_attempt_history(self):
         self.client.login(username="student", password="StrongPass123!")

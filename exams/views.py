@@ -11,6 +11,7 @@ from django.urls import reverse_lazy
 from django.utils import timezone
 from django.views import View
 from django.views.generic import CreateView, TemplateView, UpdateView
+from django.db.models import Prefetch
 
 from .forms import (
     ChoiceForm, CustomLoginForm, CustomPasswordChangeForm, ExamForm,
@@ -348,21 +349,47 @@ class ExamResultView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
+
         attempt = get_object_or_404(
             ExamAttempt.objects.filter(completed_at__isnull=False)
             .select_related("exam")
-            .prefetch_related("answers__question", "answers__choice"),
+            .prefetch_related(
+                Prefetch(
+                    "answers",
+                    queryset=StudentAnswer.objects.select_related("choice"),
+                )
+            ),
             pk=self.kwargs["pk"],
             user=self.request.user,
         )
+
         answers_by_question = {
-            answer.question_id: answer for answer in attempt.answers.all()
+            answer.question_id: answer
+            for answer in attempt.answers.all()
         }
+
         review = []
-        for question in attempt.exam.questions.prefetch_related("choices").all():
+
+        questions = attempt.exam.questions.prefetch_related("choices").all()
+
+        for question in questions:
             answer = answers_by_question.get(question.pk)
-            correct_choice = question.choices.filter(is_correct=True).first()
-            earned_points = question.points if answer and answer.choice.is_correct else 0
+
+            correct_choice = next(
+                (
+                    choice
+                    for choice in question.choices.all()
+                    if choice.is_correct
+                ),
+                None,
+            )
+
+            earned_points = (
+                question.points
+                if answer and answer.choice.is_correct
+                else 0
+            )
+
             review.append({
                 "question": question,
                 "answer": answer,
@@ -373,11 +400,12 @@ class ExamResultView(LoginRequiredMixin, TemplateView):
         context["attempt"] = attempt
         context["percentage"] = (
             round((attempt.score / attempt.total_points) * 100, 1)
-            if attempt.total_points else 0
+            if attempt.total_points
+            else 0
         )
         context["review"] = review
-        return context
 
+        return context
 
 
 class ExamReportView(TeacherRequiredMixin, TemplateView):
